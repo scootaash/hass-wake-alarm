@@ -15,6 +15,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from homeassistant.core import Context
 from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
     async_mock_service,
@@ -370,6 +371,177 @@ async def test_input_boolean_condition_gates_alarm(
     await env.hass.async_block_till_done()
     assert env.music.calls == runs
     assert coord.next_fire == NEXT_WEEK
+
+
+# --------------------------------------------------------------------------
+# manual light changes end the ramp (#68)
+# --------------------------------------------------------------------------
+
+CT_RANGE = {"min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 6500}
+
+
+async def settle() -> None:
+    """Let queued callbacks run without waiting on the held ramp task."""
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+async def ramping(env, freezer, **entry_kw):
+    """A coordinator mid-ramp, the ramp runner held, light.turn_on mocked."""
+    freezer.move_to(at(5, 0))
+    calls = async_mock_service(env.hass, "light", "turn_on")
+    entry = env.make_entry(**entry_kw)
+    coord = await env.build(entry, days=SAT)
+    env.ramp.block()
+    await fire_until_started(env.hass, freezer, at(6, 45), env.ramp)
+    assert coord.state == STATE_RAMPING
+    return coord, calls
+
+
+async def step(coord, calls, pct: int, kelvin: int, entity="light.bedroom"):
+    """The ramp sends a step; returns the Context the command carried."""
+    await coord.async_call_light_turn_on([entity], brightness_pct=pct, kelvin=kelvin)
+    await settle()
+    return calls[-1].context
+
+
+def report(hass, pct: float, kelvin: int | None, context, entity="light.bedroom",
+           state="on", **attrs) -> None:
+    """The light reports a state, stamped with ``context``."""
+    attributes = {**CT_RANGE, **attrs}
+    if state == "on":
+        attributes["brightness"] = round(pct * 2.55)
+        attributes["color_temp_kelvin"] = kelvin
+    hass.states.async_set(entity, state, attributes, context=context)
+
+
+def ramp_running(coord) -> bool:
+    return coord._ramp_task is not None and not coord._ramp_task.done()
+
+
+async def test_wall_switch_change_ends_ramp_despite_ramp_context(env, freezer):
+    """The #68 bug: HA stamps the switch's change with the ramp's context."""
+    coord, calls = await ramping(env, freezer)
+    ctx = await step(coord, calls, 20, 2700)
+    report(env.hass, 20, 2700, ctx)
+    await settle()
+    assert ramp_running(coord)
+
+    # Lights to full at the wall within 5 s of the step: same context id.
+    report(env.hass, 100, 2700, ctx)
+    await settle()
+    assert not ramp_running(coord)
+    assert coord.state == STATE_IDLE
+
+
+async def test_ramps_own_reports_never_end_it(env, freezer):
+    """Step reports, late reports of the previous step, and device rounding."""
+    coord, calls = await ramping(env, freezer)
+    ctx1 = await step(coord, calls, 20, 2700)
+    report(env.hass, 20, 2700, ctx1)
+    ctx2 = await step(coord, calls, 21, 2720)
+    report(env.hass, 20, 2700, ctx1)  # previous step reported late
+    report(env.hass, 21, 2720, ctx2)
+    # More than 5 s later the light re-reports with a fresh context (HA has
+    # dropped the ramp's); a level the ramp asked for is still the ramp's.
+    report(env.hass, 21, 2723, Context())
+    await settle()
+    assert ramp_running(coord)
+    assert coord.state == STATE_RAMPING
+
+
+async def test_turning_light_off_ends_ramp(env, freezer):
+    coord, calls = await ramping(env, freezer)
+    ctx = await step(coord, calls, 20, 2700)
+    report(env.hass, 20, 2700, ctx)
+    await settle()
+    assert ramp_running(coord)
+    report(env.hass, 0, None, ctx, state="off")
+    await settle()
+    assert not ramp_running(coord)
+
+
+async def test_off_light_re_reporting_while_off_is_not_override(env, freezer):
+    """An off light updating its attributes before the first step lands."""
+    env.hass.states.async_set("light.bedroom", "off", CT_RANGE)
+    coord, calls = await ramping(env, freezer)
+    await step(coord, calls, 1, 2000)
+    report(env.hass, 0, None, Context(), state="off", friendly_name="Bedroom")
+    await settle()
+    assert ramp_running(coord)
+
+
+async def test_change_by_a_user_in_ha_ends_ramp(env, freezer):
+    """A change from the app or a dashboard carries the user: always manual."""
+    coord, calls = await ramping(env, freezer)
+    await step(coord, calls, 20, 2700)
+    report(env.hass, 20, 2700, Context(user_id="abc123"))
+    await settle()
+    assert not ramp_running(coord)
+
+
+async def test_group_member_on_full_ends_ramp(env, freezer):
+    """One bulb of three to full lifts a group's average well past the step."""
+    coord, calls = await ramping(env, freezer, light_entities=["light.bedroom_group"])
+    ctx = await step(coord, calls, 20, 2700, entity="light.bedroom_group")
+    report(env.hass, 20, 2700, ctx, entity="light.bedroom_group")
+    await settle()
+    assert ramp_running(coord)
+
+    report(env.hass, (100 + 20 + 20) / 3, 2700, ctx, entity="light.bedroom_group")
+    await settle()
+    assert not ramp_running(coord)
+
+
+async def test_colour_temperature_clamped_by_bulb_is_not_override(env, freezer):
+    """Ramp asks 1500K; a bulb whose warmest is 2200K reports 2200K."""
+    coord, calls = await ramping(env, freezer)
+    ctx = await step(coord, calls, 1, 1500)
+    report(env.hass, 1, 2200, ctx, min_color_temp_kelvin=2200)
+    await settle()
+    assert ramp_running(coord)
+
+
+async def test_light_already_on_fading_down_is_not_override(env, freezer):
+    """A light left on at 60% passes through 40% on its way down to 1%."""
+    freezer.move_to(at(5, 0))
+    env.hass.states.async_set(
+        "light.bedroom", "on",
+        {"brightness": round(60 * 2.55), "color_temp_kelvin": 3000, **CT_RANGE},
+    )
+    coord, calls = await ramping(env, freezer)
+    ctx = await step(coord, calls, 1, 2000)
+    await step(coord, calls, 1, 2000)  # first step follows straight on
+    report(env.hass, 40, 2600, ctx)
+    await settle()
+    assert ramp_running(coord)
+
+
+async def test_override_after_alarm_time_still_ends_ramp(env, freezer):
+    """The ramp can outlast alarm time; music has moved the state on."""
+    coord, calls = await ramping(env, freezer)
+    ctx = await step(coord, calls, 34, 4400)
+    await fire_until_started(env.hass, freezer, at(7, 0), env.music)
+    await settle()
+    assert coord.state == STATE_PLAYING
+    assert ramp_running(coord)
+
+    report(env.hass, 100, 4400, ctx)
+    await settle()
+    assert not ramp_running(coord)
+    assert coord.state == STATE_PLAYING  # the music carries on
+
+
+async def test_music_still_plays_after_a_pre_alarm_override(env, freezer):
+    coord, calls = await ramping(env, freezer)
+    ctx = await step(coord, calls, 20, 2700)
+    report(env.hass, 100, 2700, ctx)
+    await settle()
+    assert not ramp_running(coord)
+
+    await fire(env.hass, freezer, at(7, 0))
+    assert env.music.calls == 1
+    assert coord.state == STATE_PLAYING
 
 
 # --------------------------------------------------------------------------

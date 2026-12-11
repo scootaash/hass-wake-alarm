@@ -12,10 +12,11 @@ Ports scripts.alarm_light_ramp from the legacy YAML:
   a manually-brightened light
 * Stop early if any configured light's brightness already meets/exceeds
   max_brightness_pct (full user override)
-* User-override detection itself lives on the coordinator: every
-  light.turn_on goes through coordinator.async_call_light_turn_on,
-  which tags the call with a tracked Context. The coordinator's light
-  state listener sets cancel_event when an untagged change arrives.
+* User-override detection itself lives on the coordinator (#68): every
+  light.turn_on goes through coordinator.async_call_light_turn_on, which
+  records what was asked for. The coordinator's light state listener sets
+  cancel_event when a light is turned off, changed by a user in Home
+  Assistant, or reports a level the ramp didn't ask for.
 """
 from __future__ import annotations
 

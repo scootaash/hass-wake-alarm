@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Changing the lights mid-ramp didn't stop the ramp (#68).** Turning
+  lights up at the wall switch, a remote or in the app while the sunrise was
+  running was undone by the next step. Home Assistant labels a light's change
+  with the ramp's last command for 5 seconds, and the ramp steps every few
+  seconds, so the change looked like the ramp's own; light groups made it
+  certain. The ramp now compares what each light reports with what it asked
+  for, and stops on any real change: brighter, dimmer, a different colour
+  temperature, or off. The music still plays at the alarm time.
 - **Media picker showed blank, overlapping tiles in long folders (#66).**
   Browsing a folder with more items than fit in the dialog, such as a Radio
   Browser category, a Plex library or Music Assistant artists, squashed every

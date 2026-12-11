@@ -83,9 +83,9 @@ slug HA derived from your alarm's name.
 2. **Ramp start** (`alarm_time − length_min`). State goes to `ramping`.
    The configured lights turn on at 1% brightness / `start_kelvin` and
    step linearly up to `max_brightness_pct` / `target_kelvin` over
-   `length_min × steps_per_min` steps (default 20 steps/min). The ramp
-   never dims a light below its current brightness — if you manually
-   brighten a bedroom light mid-ramp it stays brightened.
+   `length_min × steps_per_min` steps (default 20 steps/min). If you
+   change a light yourself mid-ramp, the ramp stops and leaves it as you
+   set it (see below).
 3. **Music start** (`alarm_time`). State goes to `playing`. For a
    single speaker the integration first takes it out of any speaker
    group (Sonos and other players that support grouping), so the alarm
@@ -112,9 +112,16 @@ comes back within 15 minutes, the alarm fires immediately on startup so
 you're still woken (music only — the light ramp isn't replayed). Beyond
 that window the schedule just rolls forward.
 
-If you (or another automation) change a configured light's brightness
-during the ramp using a different context, the ramp ends immediately —
-assumed to be an external override.
+**Changing the lights yourself.** If you change one of the alarm's lights
+while the ramp is running, the ramp stops for that morning and leaves the
+lights as you set them. That covers turning a light off, brightening or
+dimming it, or changing its colour temperature, from a wall switch or
+remote, the Home Assistant app or dashboard, a voice assistant, or another
+automation. It works for light groups too: one bulb turned up lifts the
+group's average enough to count. Small differences from the ramp's own
+steps (bulbs rounding brightness, or stopping at their warmest white)
+don't count. Only the ramp stops: the music still plays at the alarm time,
+and the next alarm ramps as normal.
 
 ### Presence
 

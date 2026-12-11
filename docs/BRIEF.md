@@ -207,7 +207,7 @@ Stepped, default 20 steps per minute. Total steps = `length_min × steps_per_min
 
 Initial state: lights set to 1% brightness at `start_kelvin` at ramp start. Lights that are off at ramp start are turned on.
 
-**User override detection:** every `light.turn_on` call uses a fresh `Context` object created by the integration. The coordinator subscribes to `state_changed` events for the configured lights. When a state change fires with a `context.id` not in the integration's recently-issued context set (sliding window of last 50 contexts, max age 60 seconds), treat it as a user override. End the ramp immediately and transition through to either `playing` (if alarm time passed) or `idle`. Music is unaffected.
+**User override detection (#68):** the coordinator records what each ramp `light.turn_on` asked for and subscribes to `state_changed` events for the configured lights. While the ramp task runs (whatever the state reads, since the last steps can land after alarm time), a change counts as a user override if the light turns off, the event's context carries a `user_id` (a change made in HA), or the reported brightness or colour temperature falls outside the ramp's last two commands give or take a tolerance (5 percentage points; 50 mireds, after clamping to the light's own colour-temperature range). Context ids alone can't tell the ramp's changes from a user's: HA stamps a light's state with its last service call's context for 5 seconds, and the ramp steps every 3 seconds by default. End the ramp immediately and transition through to either `playing` (if alarm time passed) or `idle`. Music is unaffected.
 
 ### Music sequence algorithm
 
@@ -405,7 +405,7 @@ No automated migration. Document manual migration in `docs/install.md`:
 - Day-of-week filtering works for all combinations including all-off (no fire)
 - Person presence guard skips when not home, fires when home, ignored when unset
 - Light ramp produces correct brightness and Kelvin curves at given step counts
-- User override detection ends ramp on external context state change but not on integration-issued ones
+- User override detection ends the ramp on a manual change (off, a user in HA, or a level the ramp didn't ask for) but not on the ramp's own steps (#68)
 - Music sequence handles single player correctly
 - Music sequence handles multi-Sonos group: unjoin, delay, join, volume zero, shuffle, play, fade
 - Music sequence skips music when player unavailable, sends urgent notification, lights continue
