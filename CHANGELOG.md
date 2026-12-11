@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Browser category, a Plex library or Music Assistant artists, squashed every
   tile into a thin strip with no artwork or title. Tiles now keep their full
   size and the list scrolls.
+- **Media picker was see-through with some themes (#19).** Themes that make
+  cards translucent let the settings view show through the picker. It now
+  uses the same background as Home Assistant's own dialogs.
 
 ## 0.5.6 — 2026-10-26
 
