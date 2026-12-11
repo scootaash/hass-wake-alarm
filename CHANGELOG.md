@@ -4,6 +4,16 @@ All notable changes to this project will be documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **Media picker showed blank, overlapping tiles in long folders (#66).**
+  Browsing a folder with more items than fit in the dialog, such as a Radio
+  Browser category, a Plex library or Music Assistant artists, squashed every
+  tile into a thin strip with no artwork or title. Tiles now keep their full
+  size and the list scrolls.
+
 ## 0.5.6 — 2026-10-26
 
 ### Fixed
