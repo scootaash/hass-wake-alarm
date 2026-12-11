@@ -165,8 +165,13 @@ export class WakeAlarmMediaBrowser extends LitElement {
       flex-direction: column;
       height: 100%;
       min-height: 0;
-      /* Opaque so the settings view behind the modal doesn't show through. */
-      background: var(--card-background-color);
+      /* Opaque so the settings view behind the modal doesn't show through.
+         HA's dialog surface first, as in the settings view's .modal: themes
+         with see-through cards keep that one solid (#19). */
+      background: var(
+        --ha-dialog-surface-background,
+        var(--mdc-theme-surface, var(--card-background-color))
+      );
     }
     .toolbar {
       display: flex;

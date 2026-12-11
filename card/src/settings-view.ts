@@ -454,7 +454,12 @@ export class WakeAlarmSettingsView extends LitElement {
         z-index: 999;
       }
       .modal {
-        background: var(--card-background-color, white);
+        /* Same chain as HA's own dialogs (ha-dialog, 2024.6 onwards), so a
+           theme with see-through cards still gets a solid dialog (#19). */
+        background: var(
+          --ha-dialog-surface-background,
+          var(--mdc-theme-surface, var(--card-background-color, white))
+        );
         border-radius: var(--wa-radius);
         max-width: 90vw;
         width: 480px;

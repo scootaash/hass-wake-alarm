@@ -4,6 +4,14 @@ All notable changes to this project will be documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **Media picker was see-through with some themes (#19).** Themes that make
+  cards translucent let the settings view show through the picker. It now
+  uses the same background as Home Assistant's own dialogs.
+
 ## 0.5.6 — 2026-10-26
 
 ### Fixed

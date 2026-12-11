@@ -342,8 +342,13 @@ function t(t,e,i,s){var a,o=arguments.length,r=o<3?e:null===s?s=Object.getOwnPro
       flex-direction: column;
       height: 100%;
       min-height: 0;
-      /* Opaque so the settings view behind the modal doesn't show through. */
-      background: var(--card-background-color);
+      /* Opaque so the settings view behind the modal doesn't show through.
+         HA's dialog surface first, as in the settings view's .modal: themes
+         with see-through cards keep that one solid (#19). */
+      background: var(
+        --ha-dialog-surface-background,
+        var(--mdc-theme-surface, var(--card-background-color))
+      );
     }
     .toolbar {
       display: flex;
@@ -658,7 +663,12 @@ function t(t,e,i,s){var a,o=arguments.length,r=o<3?e:null===s?s=Object.getOwnPro
         z-index: 999;
       }
       .modal {
-        background: var(--card-background-color, white);
+        /* Same chain as HA's own dialogs (ha-dialog, 2024.6 onwards), so a
+           theme with see-through cards still gets a solid dialog (#19). */
+        background: var(
+          --ha-dialog-surface-background,
+          var(--mdc-theme-surface, var(--card-background-color, white))
+        );
         border-radius: var(--wa-radius);
         max-width: 90vw;
         width: 480px;
