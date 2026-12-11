@@ -149,7 +149,7 @@ needs `ConfigFlowResult`, present since 2024.4; the card guards the newer
 - Use `Closes #N` only when the PR settles the whole issue; write `Part of #N`
   when part of it stays open (as with #58's invert option).
 
-## Issue priorities
+## Issue priorities and sizes
 Every open issue gets one MoSCoW label, alongside `bug` / `enhancement`:
 
 - `priority: must`: next release. A real bug, or something broken for users.
@@ -159,6 +159,20 @@ Every open issue gets one MoSCoW label, alongside `bug` / `enhancement`:
   waiting on more demand.
 - `priority: won't (now)`: not planned for now; revisit if things change.
 
-Label new issues when triaging them, and pick work from the top down. Move an
-issue between labels when its case changes (more people asking, a workaround
-appearing, a dependency landing) rather than leaving it stale.
+Each also gets one size label, judged by what the change touches and how bad
+it is if it's wrong, not by hours of work:
+
+- `size: S`: one area (card only, docs, a setup field). Can't affect whether
+  the alarm fires; easy to revert.
+- `size: M`: touches the coordinator, light ramp, music sequence or stored
+  config (a migration). Needs coordinator scenarios in
+  `tests/integration/test_coordinator.py`.
+- `size: L`: changes scheduling or whether the alarm fires, or spans several
+  layers (integration, card, migration) with behaviour that depends on the
+  user's devices. Needs testing on real hardware before release, and lands on
+  its own rather than bundled with other changes.
+
+Label new issues when triaging them, and pick work from the top down: priority
+first, then the smaller size among equals. Move an issue between labels when
+its case changes (more people asking, a workaround appearing, a dependency
+landing) rather than leaving it stale.
