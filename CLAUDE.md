@@ -146,3 +146,19 @@ needs `ConfigFlowResult`, present since 2024.4; the card guards the newer
   identifiers in commits, PRs, code, or any committed artifact.
 - Feature/triage discussion lives in GitHub issues; link PRs to the issue they
   close.
+- Use `Closes #N` only when the PR settles the whole issue; write `Part of #N`
+  when part of it stays open (as with #58's invert option).
+
+## Issue priorities
+Every open issue gets one MoSCoW label, alongside `bug` / `enhancement`:
+
+- `priority: must`: next release. A real bug, or something broken for users.
+- `priority: should`: soon. Clear value, asked for by users, design agreed or
+  close to it.
+- `priority: could`: longer term. Nice to have, a workaround exists, or it's
+  waiting on more demand.
+- `priority: won't (now)`: not planned for now; revisit if things change.
+
+Label new issues when triaging them, and pick work from the top down. Move an
+issue between labels when its case changes (more people asking, a workaround
+appearing, a dependency landing) rather than leaving it stale.
