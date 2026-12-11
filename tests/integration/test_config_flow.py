@@ -243,3 +243,34 @@ async def test_options_flow_drops_cleared_optional_fields(hass) -> None:
     assert data[CONF_NAME] == "Test Alarm"
     assert data[CONF_SLUG] == "test"
     assert data[CONF_LIGHT_ENTITIES] == ["light.bedroom"]
+
+
+# -------------------- condition gate accepts input_boolean (#58) --------------------
+
+
+async def test_options_flow_accepts_input_boolean_condition(hass) -> None:
+    """An input_boolean can be the condition gate, not only a binary_sensor."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_NAME: "Test Alarm",
+            CONF_SLUG: "test",
+            CONF_LIGHT_ENTITIES: ["light.bedroom"],
+            CONF_MEDIA_PLAYER_ENTITIES: [],
+        },
+        version=6,
+        unique_id="test",
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result2 = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_LIGHT_ENTITIES: ["light.bedroom"],
+            CONF_MEDIA_PLAYER_ENTITIES: [],
+            CONF_CONDITION_ENTITY: "input_boolean.alarm_tomorrow",
+        },
+    )
+    assert result2["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.data[CONF_CONDITION_ENTITY] == "input_boolean.alarm_tomorrow"

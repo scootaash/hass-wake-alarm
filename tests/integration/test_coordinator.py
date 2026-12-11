@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
     async_mock_service,
@@ -350,6 +351,24 @@ async def test_presence_and_condition_are_anded(env, freezer) -> None:
     await fire(env.hass, freezer, at(7, 0))
     await env.hass.async_block_till_done()
     assert env.music.calls == 0
+    assert coord.next_fire == NEXT_WEEK
+
+
+@pytest.mark.parametrize(("toggle", "runs"), [("on", 1), ("off", 0)])
+async def test_input_boolean_condition_gates_alarm(
+    env, freezer, toggle, runs
+) -> None:
+    """An input_boolean toggle helper gates the alarm like a binary_sensor (#58)."""
+    freezer.move_to(at(5, 0))
+    env.hass.states.async_set("input_boolean.alarm_tomorrow", toggle)
+    entry = env.make_entry(condition_entity="input_boolean.alarm_tomorrow")
+    coord = await env.build(entry, days=SAT)
+
+    await fire(env.hass, freezer, at(6, 45))
+    assert env.ramp.calls == runs
+    await fire(env.hass, freezer, at(7, 0))
+    await env.hass.async_block_till_done()
+    assert env.music.calls == runs
     assert coord.next_fire == NEXT_WEEK
 
 

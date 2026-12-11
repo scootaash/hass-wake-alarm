@@ -129,8 +129,8 @@ if I'm in the house" — leave it blank to skip the check entirely.
 
 ### Condition sensor
 
-Set the optional **Condition sensor** (any `binary_sensor`) to gate the
-cycle on an on/off state — for example a bed sensor (only sound the alarm
+Set the optional **Condition sensor** (any `binary_sensor`, or a toggle
+helper: `input_boolean`) to gate the cycle on an on/off state — for example a bed sensor (only sound the alarm
 when you're actually in bed) or Home Assistant's built-in **Workday**
 sensor (skip bank holidays and non-working days automatically). It works
 exactly like presence: checked twice, at ramp start and again at
@@ -160,6 +160,20 @@ A sensor that is `unavailable` or `unknown` doesn't count as `on`, and
 with **All entities** on, one offline member leaves the whole group
 `unknown`. Either way that phase is skipped, so if your bed sensor runs
 on batteries, a flat one means no alarm.
+
+The gate has to be `on` for the alarm to run. For a switch that means the
+opposite, such as a **Vacation** toggle that is `on` when you *don't* want
+waking, make an inverted copy with a template helper and pick that instead:
+**Settings → Devices & services → Helpers → Create helper → Template →
+Template a binary sensor**, name it (say) *Not on vacation*, and set the
+state template to:
+
+```jinja
+{{ is_state('input_boolean.vacation', 'off') }}
+```
+
+The same template approach covers any other combination the group helper
+can't express.
 
 ### Run a script before / at / after
 
