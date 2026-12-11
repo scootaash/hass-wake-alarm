@@ -4,23 +4,32 @@ Owns the next-fire computation and the async_track_point_in_time callback.
 Recomputes whenever any dependency entity (master enable, time, day toggles,
 length) changes state. No minute-pattern polling.
 
-Also owns context tracking for user-override detection: every light service
-call this coordinator emits goes through async_call_light_turn_on, which tags
-the call with a tracked Context. State changes for configured lights that
-arrive with an unknown context.id while ramping are treated as user overrides
-and end the ramp.
+Also owns user-override detection (#68): every light command the ramp sends
+goes through async_call_light_turn_on, which records what it asked for. While
+the ramp runs, a configured light that is turned off, changed from Home
+Assistant by a user, or reports a brightness or colour temperature the ramp
+didn't ask for ends the ramp. Context ids can't do this on their own: HA stamps
+a light's state with the last command's context for 5 seconds, and the ramp
+sends one every few seconds, so a change at the wall switch looks like the
+ramp's own.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections import OrderedDict
+from collections import deque
 from datetime import datetime, timedelta
 from datetime import time as dt_time
 from typing import Callable
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_NAME
+from homeassistant.const import (
+    CONF_NAME,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
@@ -35,7 +44,12 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from ._pure import ScheduleDecision, compute_next_fire, plan_schedule
+from ._pure import (
+    ScheduleDecision,
+    compute_next_fire,
+    departs_from_ramp,
+    plan_schedule,
+)
 from .const import (
     CATCHUP_GRACE_MIN,
     CONF_AFTER_SCRIPT,
@@ -66,9 +80,11 @@ from .notifications import (
 
 _LOGGER = logging.getLogger(__name__)
 
-# Context tracking window for user-override detection
-_CTX_MAX_AGE_SEC = 60
-_CTX_MAX_ENTRIES = 50
+# Override detection compares a light against the light's own state from
+# before the ramp until this many ramp commands have gone out (the initial
+# turn-on and the first step are sent back to back), so a light that was
+# already on and is still fading down to 1% isn't mistaken for a manual change.
+_RAMP_SETTLE_COMMANDS = 2
 
 
 class WakeAlarmCoordinator:
@@ -91,8 +107,12 @@ class WakeAlarmCoordinator:
         self._cancel_listeners: list[CALLBACK_TYPE] = []
         self._update_callbacks: list[Callable[[], None]] = []
 
-        # User-override detection
-        self._issued_contexts: OrderedDict[str, datetime] = OrderedDict()
+        # User-override detection (#68): the ramp's last two light commands as
+        # (brightness_pct, kelvin), how many it has sent, and each light's
+        # (brightness_pct, kelvin) from just before the ramp started.
+        self._ramp_commands: deque[tuple[int, int]] = deque(maxlen=2)
+        self._ramp_command_count = 0
+        self._ramp_baseline: dict[str, tuple[float, float | None]] = {}
 
         # Ramp task and cancel signal
         self._ramp_task: asyncio.Task | None = None
@@ -647,6 +667,12 @@ class WakeAlarmCoordinator:
             )
             return
         self._set_state(STATE_RAMPING)
+        self._ramp_commands.clear()
+        self._ramp_command_count = 0
+        self._ramp_baseline = {
+            ent: _light_levels(self.hass.states.get(ent))
+            for ent in self.entry.data.get(CONF_LIGHT_ENTITIES) or []
+        }
         self._ramp_cancel_event = asyncio.Event()
         self._ramp_task = self.hass.async_create_task(
             self._ramp_runner(end_state)
@@ -1090,7 +1116,7 @@ class WakeAlarmCoordinator:
             thumbnail=thumbnail,
         )
 
-    # -------------------- override detection --------------------
+    # -------------------- override detection (#68) --------------------
 
     async def async_call_light_turn_on(
         self,
@@ -1099,13 +1125,14 @@ class WakeAlarmCoordinator:
         brightness_pct: int,
         kelvin: int,
     ) -> None:
-        """Issue a tagged light.turn_on.
+        """Send one ramp step, recording what was asked for.
 
-        The Context is tracked so the light state listener can distinguish
-        our own changes from user overrides.
+        The light state listener compares what the lights then report with
+        these recorded commands to tell the ramp's own changes from anyone
+        else's.
         """
-        ctx = Context()
-        self._track_context(ctx)
+        self._ramp_commands.append((brightness_pct, kelvin))
+        self._ramp_command_count += 1
         await self.hass.services.async_call(
             "light",
             "turn_on",
@@ -1115,43 +1142,74 @@ class WakeAlarmCoordinator:
                 "color_temp_kelvin": kelvin,
             },
             blocking=False,
-            context=ctx,
+            context=Context(),
         )
 
     @callback
     def _async_on_light_state_change(self, event: Event) -> None:
-        """End the ramp on the first state change we did not cause."""
-        if self._state != STATE_RAMPING:
+        """End the ramp on the first light change the ramp didn't make.
+
+        Watches for as long as the ramp task runs, not only while the state
+        reads RAMPING: music starts at alarm time regardless, so the last step
+        or two can land after the state has moved on to PLAYING.
+        """
+        cancel = self._ramp_cancel_event
+        if cancel is None or cancel.is_set():
             return
-        ctx = event.context
-        ctx_id = getattr(ctx, "id", None)
-        self._prune_issued_contexts()
-        if ctx_id is not None and ctx_id in self._issued_contexts:
+        reason = self._override_reason(event)
+        if reason is None:
             return
         _LOGGER.info(
-            "user override detected for %s (entity=%s ctx=%s); ending ramp",
-            self.slug,
+            "manual change to %s (%s); ending the ramp for %s",
             event.data.get("entity_id"),
-            ctx_id,
+            reason,
+            self.slug,
         )
-        if self._ramp_cancel_event is not None:
-            self._ramp_cancel_event.set()
+        cancel.set()
 
-    def _track_context(self, context: Context) -> None:
-        self._issued_contexts[context.id] = dt_util.utcnow()
-        self._issued_contexts.move_to_end(context.id)
-        self._prune_issued_contexts()
+    def _override_reason(self, event: Event) -> str | None:
+        """Why this light state change is a manual one, or None if it isn't."""
+        new = event.data.get("new_state")
+        if new is None or new.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return None  # the light dropping off the network isn't a choice
+        if new.state == STATE_OFF:
+            # Only a light going from on to off: the ramp never turns one off.
+            # An off light re-reporting while off (attributes) is nothing.
+            old = event.data.get("old_state")
+            return "turned off" if old is not None and old.state == STATE_ON else None
+        if event.context.user_id is not None:
+            # A user acted in Home Assistant (app, dashboard, voice through HA).
+            # The ramp's own commands carry no user.
+            return "changed in Home Assistant"
+        if not self._ramp_commands:
+            return None
 
-    def _prune_issued_contexts(self) -> None:
-        cutoff = dt_util.utcnow() - timedelta(seconds=_CTX_MAX_AGE_SEC)
-        while self._issued_contexts:
-            oldest_id = next(iter(self._issued_contexts))
-            if self._issued_contexts[oldest_id] < cutoff:
-                self._issued_contexts.popitem(last=False)
-            else:
-                break
-        while len(self._issued_contexts) > _CTX_MAX_ENTRIES:
-            self._issued_contexts.popitem(last=False)
+        allowed_pct = [float(pct) for pct, _ in self._ramp_commands]
+        allowed_k = [float(k) for _, k in self._ramp_commands]
+        if self._ramp_command_count <= _RAMP_SETTLE_COMMANDS:
+            base_pct, base_k = self._ramp_baseline.get(new.entity_id, (0.0, None))
+            allowed_pct.append(base_pct)
+            if base_k is not None:
+                allowed_k.append(base_k)
+
+        # The light can only reach colour temperatures it supports: compare
+        # against what it would have clamped the ramp's request to.
+        lo = new.attributes.get("min_color_temp_kelvin")
+        hi = new.attributes.get("max_color_temp_kelvin")
+        if lo and hi:
+            allowed_k = [min(max(k, float(lo)), float(hi)) for k in allowed_k]
+
+        pct, kelvin = _light_levels(new)
+        if new.attributes.get("brightness") is None:
+            pct = None  # on/off-only, or not reported yet: nothing to compare
+        if departs_from_ramp(
+            brightness_pct=pct,
+            kelvin=kelvin,
+            allowed_pct=allowed_pct,
+            allowed_kelvin=allowed_k,
+        ):
+            return "brightness or colour changed"
+        return None
 
     # -------------------- before/after script hooks (#24) --------------------
 
@@ -1308,3 +1366,20 @@ class WakeAlarmCoordinator:
             return float(st.state)
         except ValueError:
             return default
+
+
+def _light_levels(state) -> tuple[float, float | None]:
+    """(brightness_pct, kelvin) a light state reports; (0, None) when off."""
+    if state is None or state.state != STATE_ON:
+        return 0.0, None
+    bri = state.attributes.get("brightness")
+    kelvin = state.attributes.get("color_temp_kelvin")
+    try:
+        pct = float(bri) / 2.55 if bri is not None else 0.0
+    except (TypeError, ValueError):
+        pct = 0.0
+    try:
+        k = float(kelvin) if kelvin else None
+    except (TypeError, ValueError):
+        k = None
+    return pct, k

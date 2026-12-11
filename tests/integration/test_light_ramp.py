@@ -98,3 +98,50 @@ class TestClampKelvin:
         self, pure: ModuleType, raw: int, expected: int
     ) -> None:
         assert pure.clamp_kelvin(raw) == expected
+
+
+class TestDepartsFromRamp:
+    """Manual-override comparison (#68): is a reported light state the ramp's?"""
+
+    @staticmethod
+    def departs(pure, pct, kelvin, allowed_pct, allowed_kelvin):
+        return pure.departs_from_ramp(
+            brightness_pct=pct,
+            kelvin=kelvin,
+            allowed_pct=allowed_pct,
+            allowed_kelvin=allowed_kelvin,
+        )
+
+    def test_report_of_the_current_step_is_the_ramps(self, pure) -> None:
+        assert not self.departs(pure, 20.0, 2700.0, [19, 20], [2650, 2700])
+
+    def test_report_of_the_previous_step_is_the_ramps(self, pure) -> None:
+        # The light reports step N after step N+1 was sent.
+        assert not self.departs(pure, 19.0, 2650.0, [19, 20], [2650, 2700])
+
+    def test_device_rounding_is_absorbed(self, pure) -> None:
+        # 254/255 brightness, and a Kelvin value snapped to whole mireds.
+        assert not self.departs(pure, 99.6, 2702.7, [100, 100], [2700, 2700])
+
+    def test_lights_on_full_is_manual(self, pure) -> None:
+        assert self.departs(pure, 100.0, 2700.0, [19, 20], [2650, 2700])
+
+    def test_dimming_is_manual(self, pure) -> None:
+        assert self.departs(pure, 5.0, 2700.0, [19, 20], [2650, 2700])
+
+    def test_warm_to_cool_white_is_manual(self, pure) -> None:
+        assert self.departs(pure, 20.0, 4000.0, [19, 20], [2650, 2700])
+
+    def test_group_averaging_clamped_members_is_the_ramps(self, pure) -> None:
+        # Ramp asks 2000K; one member clamps at 2000K, another at 2200K, and the
+        # group reports the 2100K mean.
+        assert not self.departs(pure, 1.0, 2100.0, [1, 1], [2000, 2000])
+
+    def test_unreported_values_are_not_compared(self, pure) -> None:
+        assert not self.departs(pure, None, None, [19, 20], [2650, 2700])
+        assert not self.departs(pure, 20.0, None, [19, 20], [2650, 2700])
+
+    def test_tolerance_boundaries(self, pure) -> None:
+        tol = pure.OVERRIDE_BRIGHTNESS_TOL_PCT
+        assert not self.departs(pure, 20.0 + tol, None, [20], [])
+        assert self.departs(pure, 20.0 + tol + 0.5, None, [20], [])

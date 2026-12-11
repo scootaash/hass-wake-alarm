@@ -39,6 +39,50 @@ def clamp_kelvin(k: int) -> int:
     return k
 
 
+# -------------------- manual-override detection (#68) --------------------
+
+# How far a light may sit from what the ramp asked for before the difference
+# counts as somebody else's change. Wide enough to absorb device rounding
+# (brightness on a 0-254 scale, colour temperature snapped to whole mireds), a
+# bulb's minimum dim level, and a light group averaging members that clamp to
+# different colour-temperature limits; narrow enough that "lights on full" or
+# "warm to cool white" is caught. Colour temperature is compared in mireds,
+# the unit bulbs work in, so the tolerance is even across the range.
+OVERRIDE_BRIGHTNESS_TOL_PCT = 5.0
+OVERRIDE_MIRED_TOL = 50.0
+
+
+def _within(value: float, allowed: list[float], tol: float) -> bool:
+    return min(allowed) - tol <= value <= max(allowed) + tol
+
+
+def departs_from_ramp(
+    *,
+    brightness_pct: float | None,
+    kelvin: float | None,
+    allowed_pct: list[float],
+    allowed_kelvin: list[float],
+) -> bool:
+    """True when a light's reported state isn't something the ramp caused.
+
+    ``allowed_pct`` / ``allowed_kelvin`` are the values the ramp has recently
+    asked for (its last two commands, so a report of the previous step that
+    lands after the next one was sent still counts), plus the light's state
+    before the ramp while its first commands are settling. A reported value
+    outside the span they cover, give or take the tolerance, is a manual
+    change. A value the light didn't report (an on/off-only light, or one in a
+    colour mode with no colour temperature) isn't compared.
+    """
+    if brightness_pct is not None and allowed_pct:
+        if not _within(brightness_pct, allowed_pct, OVERRIDE_BRIGHTNESS_TOL_PCT):
+            return True
+    if kelvin and allowed_kelvin:
+        mireds = [1_000_000 / k for k in allowed_kelvin if k]
+        if mireds and not _within(1_000_000 / kelvin, mireds, OVERRIDE_MIRED_TOL):
+            return True
+    return False
+
+
 # -------------------- schedule math --------------------
 
 
