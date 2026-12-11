@@ -15,6 +15,7 @@ import { LitElement, css, html, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import "./media-thumb";
 import type { HomeAssistant, MediaPickedItem } from "./types";
+import { MEDIA_FILTER_MIN_ITEMS, filterMediaItems } from "./view-logic";
 
 interface MediaItem {
   media_content_id: string;
@@ -44,6 +45,8 @@ export class WakeAlarmMediaBrowser extends LitElement {
   @state() private _path: BreadcrumbEntry[] = [];
   @state() private _loading = false;
   @state() private _error?: string;
+  /** Filter-box text for the current folder (#29); cleared on navigation. */
+  @state() private _filter = "";
 
   protected firstUpdated(): void {
     void this._navigate(undefined, undefined, "Library");
@@ -68,6 +71,7 @@ export class WakeAlarmMediaBrowser extends LitElement {
       };
       const result = await this.hass.callWS<BrowseResponse>(msg);
       this._children = result.children ?? [];
+      this._filter = "";
       this._path = [
         ...this._path,
         { contentId, contentType, title: result.title || title },
@@ -116,6 +120,10 @@ export class WakeAlarmMediaBrowser extends LitElement {
 
   protected render(): TemplateResult {
     const breadcrumb = this._path.map((p) => p.title).join(" › ") || "Library";
+    const filterable = this._children.length > MEDIA_FILTER_MIN_ITEMS;
+    const shown = filterable
+      ? filterMediaItems(this._children, this._filter)
+      : this._children;
     return html`
       <div class="toolbar">
         <button
@@ -128,6 +136,19 @@ export class WakeAlarmMediaBrowser extends LitElement {
         <div class="crumb" title=${breadcrumb}>${breadcrumb}</div>
       </div>
 
+      ${filterable && !this._loading
+        ? html`<div class="filter">
+            <input
+              type="search"
+              placeholder="Filter ${this._children.length} items"
+              aria-label="Filter this folder by title"
+              .value=${this._filter}
+              @input=${(e: Event) => {
+                this._filter = (e.target as HTMLInputElement).value;
+              }}
+            />
+          </div>`
+        : null}
       ${this._error
         ? html`<div class="error">Failed to browse: ${this._error}</div>`
         : null}
@@ -137,7 +158,9 @@ export class WakeAlarmMediaBrowser extends LitElement {
             <div class="grid">
               ${this._children.length === 0
                 ? html`<div class="empty">Nothing to show.</div>`
-                : this._children.map((c) => this._renderItem(c))}
+                : shown.length === 0
+                  ? html`<div class="empty">Nothing matches “${this._filter.trim()}”.</div>`
+                  : shown.map((c) => this._renderItem(c))}
             </div>
           `}
     `;
@@ -198,6 +221,24 @@ export class WakeAlarmMediaBrowser extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .filter {
+      padding: 8px 12px 0;
+    }
+    .filter input {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 8px 10px;
+      font: inherit;
+      color: var(--primary-text-color);
+      background: var(--secondary-background-color);
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+    }
+    .filter input:focus {
+      outline: none;
+      border-color: var(--primary-color);
     }
 
     .grid {

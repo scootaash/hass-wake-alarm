@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- **Filter box in the media picker (#29).** Folders with more than a dozen
+  items, such as a Music Assistant artist list or a Radio Browser category,
+  get a box that narrows the list by title as you type. Case and accents are
+  ignored, so "beyonce" finds "Beyoncé".
+
 ### Fixed
 
 - **Media picker showed blank, overlapping tiles in long folders (#66).**
