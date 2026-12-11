@@ -148,7 +148,8 @@ def _build_schema(
             },
         )
     ] = selector.EntitySelector(
-        selector.EntitySelectorConfig(domain="binary_sensor")
+        # Any on/off gate: a sensor, or a helper toggle the user flips (#58).
+        selector.EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])
     )
 
     notify = _notify_select(hass)

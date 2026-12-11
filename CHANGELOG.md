@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- **A toggle helper can be the condition gate (#58).** The condition sensor
+  now accepts an `input_boolean` as well as a `binary_sensor`. The README
+  shows how to gate on a switch that means the opposite, such as a Vacation
+  toggle, with a template helper.
+
 ### Fixed
 
 - **Media picker showed blank, overlapping tiles in long folders (#66).**
