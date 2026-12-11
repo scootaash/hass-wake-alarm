@@ -470,8 +470,9 @@ class WakeAlarmCoordinator:
     def _condition_ok(self) -> bool:
         """True when no condition entity is configured, or it is currently on.
 
-        The optional binary_sensor gate (#23): works exactly like presence but
-        accepts any on/off sensor (bed sensor, workday sensor, etc.). ANDed
+        The optional condition gate (#23): works exactly like presence but
+        accepts any on/off entity, a binary_sensor (bed sensor, workday
+        sensor, etc.) or an input_boolean toggle helper (#58). ANDed
         with presence — both must pass for the alarm to run.
         """
         entity = self.entry.data.get(CONF_CONDITION_ENTITY)

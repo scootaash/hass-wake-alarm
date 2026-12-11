@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   items, such as a Music Assistant artist list or a Radio Browser category,
   get a box that narrows the list by title as you type. Case and accents are
   ignored, so "beyonce" finds "Beyoncé".
+- **A toggle helper can be the condition gate (#58).** The condition sensor
+  now accepts an `input_boolean` as well as a `binary_sensor`. The README
+  shows how to gate on a switch that means the opposite, such as a Vacation
+  toggle, with a template helper.
 
 ### Fixed
 
