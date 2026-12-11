@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { showsMediaControls } from "../src/view-logic";
+import { filterMediaItems, showsMediaControls } from "../src/view-logic";
 
 describe("showsMediaControls", () => {
   it("is true when at least one media player is configured", () => {
@@ -15,5 +15,40 @@ describe("showsMediaControls", () => {
 
   it("is false when players is undefined", () => {
     expect(showsMediaControls(undefined)).toBe(false);
+  });
+});
+
+describe("filterMediaItems (#29)", () => {
+  const items = [
+    { title: "Beyoncé" },
+    { title: "The Beatles" },
+    { title: "Beach House" },
+    { title: "Radio 4 Extra" },
+  ];
+  const titles = (q: string) => filterMediaItems(items, q).map((i) => i.title);
+
+  it("returns everything for a blank query", () => {
+    expect(filterMediaItems(items, "")).toBe(items);
+    expect(filterMediaItems(items, "   ")).toBe(items);
+  });
+
+  it("matches a substring anywhere in the title, ignoring case", () => {
+    expect(titles("BEA")).toEqual(["The Beatles", "Beach House"]);
+    expect(titles("house")).toEqual(["Beach House"]);
+  });
+
+  it("ignores accents in either direction", () => {
+    expect(titles("beyonce")).toEqual(["Beyoncé"]);
+    expect(titles("Beyoncé")).toEqual(["Beyoncé"]);
+  });
+
+  it("needs every word, in any order", () => {
+    expect(titles("extra radio")).toEqual(["Radio 4 Extra"]);
+    expect(titles("radio beatles")).toEqual([]);
+  });
+
+  it("tolerates an item without a title", () => {
+    const odd = [{ title: undefined as unknown as string }, { title: "Jazz" }];
+    expect(filterMediaItems(odd, "jazz")).toEqual([{ title: "Jazz" }]);
   });
 });
