@@ -203,6 +203,11 @@ export class WakeAlarmMediaBrowser extends LitElement {
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      /* Rows sized to their tiles (#66). With the default auto rows, the
+         grid's fixed height is shared out between them and, as .tile clips
+         its overflow, a tile may shrink below its content: a long folder
+         squashed every tile into a blank strip. */
+      grid-auto-rows: max-content;
       gap: 12px;
       padding: 12px;
       overflow-y: auto;
