@@ -1,0 +1,189 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wake Alarm",
+        "description": "Richte einen neuen Wecker ein. Danach wählst du in der Karte über die Medienauswahl aus, was abgespielt wird.",
+        "data": {
+          "name": "Name",
+          "light_entities": "Lampen (optional)",
+          "media_player_entities": "Mediaplayer (optional)",
+          "person_entity": "Anwesenheit (optional)",
+          "condition_entity": "Bedingung (optional)",
+          "notify_target_standard": "Ziel für normale Benachrichtigungen (optional)",
+          "notify_target_urgent": "Ziel für dringende Benachrichtigungen (optional)",
+          "notify_tap_path": "Tippen auf die Benachrichtigung öffnet (optional)",
+          "before_script": "Skript vor dem Wecken (optional)",
+          "at_alarm_script": "Skript zur Weckzeit (optional)",
+          "after_script": "Skript nach dem Wecken (optional)"
+        },
+        "data_description": {
+          "name": "Name dieses Weckers. Er steht vor jeder Entitäts-ID und lässt sich nach der Einrichtung nicht mehr ändern.",
+          "light_entities": "Lampen, die vor der Weckzeit von warm und dunkel zu kalt und hell hochfahren. Optional, leer lassen für einen Wecker nur mit Musik.",
+          "media_player_entities": "Lautsprecher, auf denen zur Weckzeit Musik läuft. Optional, leer lassen für einen Lichtwecker ohne Musik. Mehrere gehen nur, wenn alle aus derselben Integration stammen UND gemeinsame, synchrone Wiedergabe unterstützen (z. B. mehrere Sonos-Lautsprecher). Mindestens eine Lampe oder ein Mediaplayer ist nötig.",
+          "condition_entity": "Wenn gesetzt, weckt der Wecker nur, solange dieser binäre Sensor oder Schalter-Helfer (input_boolean) an ist, z. B. ein Bettsensor (nur wenn du im Bett liegst) oder der Arbeitstag-Sensor von Home Assistant (Feiertage überspringen). Wird zusätzlich zur Anwesenheit geprüft, beides muss passen.",
+          "person_entity": "Wenn gesetzt, weckt der Wecker nur, wenn diese Person zu Hause ist. Leer lassen, um immer zu wecken.",
+          "notify_target_standard": "Benachrichtigung aufs Handy zur Weckzeit, mit den Knöpfen Schlummern und Beenden. Leer lassen für keine Benachrichtigung.",
+          "notify_target_urgent": "Kritische Benachrichtigung, wenn die Lautsprecher nicht erreichbar sind oder keine Musik ausgewählt ist. Für einen eigenen Ton einen anderen Kanal wählen.",
+          "notify_tap_path": "Optional. Tippen auf die Benachrichtigung öffnet diesen Dashboard-Pfad (z. B. lovelace/0 oder wake-alarm). Leer lassen, dann passiert nichts. Schlummern und Beenden gehen immer über langes Drücken auf die Benachrichtigung.",
+          "before_script": "Läuft einmal, wenn das Wecken beginnt: beim Start des Lichtanstiegs, also „Dauer“ Minuten vor der Weckzeit. Auch bei einem Wecker nur mit Musik zum selben Zeitpunkt (ohne Lampen, aber das Wecken beginnt trotzdem dann). Nur nach dem Nachholen eines Neustarts fällt es auf die Weckzeit. Wird gestartet, ohne darauf zu warten, ein langsames oder fehlerhaftes Skript verzögert den Wecker also nie. Kürzel und Name des Weckers werden als Skript-Variablen übergeben.",
+          "at_alarm_script": "Läuft einmal genau zur Weckzeit, wenn die Musik startet (bei einem Lichtwecker, wenn der Wecker auslöst). Entfällt, wenn Anwesenheit oder Bedingung den Wecker verhindern. Wird gestartet, ohne darauf zu warten. Kürzel und Name werden als Skript-Variablen übergeben.",
+          "after_script": "Läuft einmal, wenn das Wecken endet: durch Beenden oder automatisches Beenden. Ein Lichtwecker ohne Musik führt es zur Weckzeit aus. Nicht beim Schlummern. Wird gestartet, ohne darauf zu warten. Kürzel und Name werden als Variablen übergeben."
+        }
+      }
+    },
+    "error": {
+      "invalid_name": "Der Name muss mindestens einen Buchstaben oder eine Ziffer enthalten.",
+      "required": "Dieses Feld ist erforderlich.",
+      "need_light_or_media": "Wähle mindestens eine Lampe oder einen Mediaplayer.",
+      "no_grouping_support": "Diese Mediaplayer unterstützen keine gemeinsame, synchrone Wiedergabe: {players}",
+      "mixed_platforms": "Die gewählten Mediaplayer stammen aus verschiedenen Integrationen: {platforms}. Wähle Player aus nur einer Integration.",
+      "media_player_unavailable": "Diese Mediaplayer sind nicht erreichbar: {players}"
+    },
+    "abort": {
+      "already_configured": "Ein Wecker mit diesem Namen existiert bereits."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wake-Alarm-Einstellungen",
+        "description": "Ziele und Benachrichtigungen dieses Weckers bearbeiten. Der Name lässt sich nach dem Anlegen nicht mehr ändern. Die Musik wählst du in der Karte.",
+        "data": {
+          "light_entities": "Lampen (optional)",
+          "media_player_entities": "Mediaplayer (optional)",
+          "person_entity": "Anwesenheit (optional)",
+          "condition_entity": "Bedingung (optional)",
+          "notify_target_standard": "Ziel für normale Benachrichtigungen (optional)",
+          "notify_target_urgent": "Ziel für dringende Benachrichtigungen (optional)",
+          "notify_tap_path": "Tippen auf die Benachrichtigung öffnet (optional)",
+          "before_script": "Skript vor dem Wecken (optional)",
+          "at_alarm_script": "Skript zur Weckzeit (optional)",
+          "after_script": "Skript nach dem Wecken (optional)"
+        },
+        "data_description": {
+          "light_entities": "Lampen, die vor der Weckzeit hochfahren. Leer lassen für einen Wecker nur mit Musik.",
+          "media_player_entities": "Lautsprecher für die Musik. Leer lassen für einen Lichtwecker. Mehrere gehen nur aus derselben Integration UND mit Unterstützung für gemeinsame Wiedergabe. Mindestens eine Lampe oder ein Mediaplayer ist nötig.",
+          "person_entity": "Den Wecker auslassen, wenn diese Person nicht zu Hause ist. Leer lassen, um immer zu wecken.",
+          "condition_entity": "Den Wecker auslassen, wenn dieser binäre Sensor oder Schalter-Helfer (input_boolean) nicht an ist (z. B. ein Bettsensor oder der Arbeitstag-Sensor). Gilt zusätzlich zur Anwesenheit; leer lassen, um sie nicht zu prüfen.",
+          "notify_target_standard": "Benachrichtigung aufs Handy zur Weckzeit.",
+          "notify_target_urgent": "Benachrichtigung aufs Handy, wenn die Lautsprecher nicht erreichbar sind oder keine Musik ausgewählt ist.",
+          "notify_tap_path": "Optional. Tippen auf die Benachrichtigung öffnet diesen Dashboard-Pfad (z. B. lovelace/0 oder wake-alarm). Leer lassen, dann passiert nichts. Schlummern und Beenden gehen immer über langes Drücken auf die Benachrichtigung.",
+          "before_script": "Läuft (ohne zu warten), wenn das Wecken beginnt: beim Start des Lichtanstiegs, also „Dauer“ Minuten vor der Weckzeit (auch bei einem Wecker nur mit Musik zum selben Zeitpunkt). Kürzel und Name werden als Variablen übergeben.",
+          "at_alarm_script": "Läuft (ohne zu warten) genau zur Weckzeit, wenn die Musik startet (bzw. ein Lichtwecker auslöst). Entfällt, wenn Anwesenheit oder Bedingung den Wecker verhindern. Kürzel und Name werden als Variablen übergeben.",
+          "after_script": "Läuft (ohne zu warten), wenn das Wecken endet: durch Beenden oder automatisches Beenden (ein Lichtwecker endet zur Weckzeit). Nicht beim Schlummern."
+        }
+      }
+    },
+    "error": {
+      "required": "Dieses Feld ist erforderlich.",
+      "need_light_or_media": "Wähle mindestens eine Lampe oder einen Mediaplayer.",
+      "no_grouping_support": "Diese Mediaplayer unterstützen keine gemeinsame, synchrone Wiedergabe: {players}",
+      "mixed_platforms": "Die gewählten Mediaplayer stammen aus verschiedenen Integrationen: {platforms}",
+      "media_player_unavailable": "Diese Mediaplayer sind nicht erreichbar: {players}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "enabled": { "name": "Aktiviert" },
+      "mon": { "name": "Montag aktiv" },
+      "tue": { "name": "Dienstag aktiv" },
+      "wed": { "name": "Mittwoch aktiv" },
+      "thu": { "name": "Donnerstag aktiv" },
+      "fri": { "name": "Freitag aktiv" },
+      "sat": { "name": "Samstag aktiv" },
+      "sun": { "name": "Sonntag aktiv" }
+    },
+    "time": {
+      "alarm_time": { "name": "Weckzeit" }
+    },
+    "number": {
+      "length_min": { "name": "Dauer" },
+      "start_kelvin": { "name": "Start-Farbtemperatur" },
+      "target_kelvin": { "name": "Ziel-Farbtemperatur" },
+      "max_brightness_pct": { "name": "Maximale Helligkeit" },
+      "volume": { "name": "Lautstärke" },
+      "snooze_min": { "name": "Schlummern" },
+      "steps_per_min": { "name": "Schritte pro Minute" },
+      "music_fade_sec": { "name": "Einblenden der Musik" },
+      "auto_dismiss_min": { "name": "Automatisch beenden" }
+    },
+    "sensor": {
+      "next_alarm": { "name": "Nächster Wecker" },
+      "state": {
+        "name": "Zustand",
+        "state": {
+          "idle": "Bereit",
+          "ramping": "Licht steigt",
+          "playing": "Spielt",
+          "snoozing": "Schlummert"
+        }
+      },
+      "media_selection": { "name": "Medienauswahl" }
+    },
+    "binary_sensor": {
+      "active": { "name": "Aktiv" }
+    },
+    "button": {
+      "test_light_ramp": { "name": "Lichtanstieg testen" },
+      "cancel_ramp": { "name": "Lichtanstieg abbrechen" },
+      "test_music": { "name": "Musik testen" },
+      "test_standard_notification": { "name": "Normale Benachrichtigung testen" },
+      "test_urgent_notification": { "name": "Dringende Benachrichtigung testen" },
+      "dismiss": { "name": "Beenden" },
+      "snooze": { "name": "Schlummern" }
+    }
+  },
+  "services": {
+    "set_media": {
+      "name": "Medien festlegen",
+      "description": "Speichert eine Medienauswahl für einen Wecker. Wird von der Karte aufgerufen, nachdem in der Medienauswahl etwas gewählt wurde.",
+      "fields": {
+        "media_content_id": {
+          "name": "Medien-Content-ID",
+          "description": "Die media_content_id aus der Medienübersicht von HA (z. B. FV:2/5 für einen Sonos-Favoriten, spotify:playlist:… oder eine Stream-URL)."
+        },
+        "media_content_type": {
+          "name": "Medien-Content-Typ",
+          "description": "Der media_content_type aus der Medienübersicht von HA (z. B. favorite_item_id, playlist, music, url)."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Anzeigename in der Karte, zugleich der Zustand des Sensors."
+        },
+        "thumbnail": {
+          "name": "Vorschaubild-URL",
+          "description": "Optionale Vorschaubild-URL für die Anzeige in der Karte."
+        }
+      }
+    },
+    "snooze": {
+      "name": "Schlummern",
+      "description": "Den Wecker schlummern lassen. Pausiert laufende Musik, bricht den Lichtanstieg ab und startet einen Schlummer-Timer über snooze_min Minuten."
+    },
+    "dismiss": {
+      "name": "Beenden",
+      "description": "Den Wecker ganz beenden. Stoppt die Musik, löst eine Lautsprechergruppe auf, bricht alle laufenden Aufgaben und Timer ab und berechnet den nächsten Weckzeitpunkt neu."
+    },
+    "cancel_ramp": {
+      "name": "Lichtanstieg abbrechen",
+      "description": "Den Lichtanstieg stoppen, ohne den Wecker zu beenden. Die Musik spielt trotzdem zur alarm_time."
+    },
+    "test_light_ramp": {
+      "name": "Lichtanstieg testen",
+      "description": "Den Lichtanstieg jetzt mit den aktuellen Einstellungen starten, unabhängig vom Zeitplan."
+    },
+    "test_music": {
+      "name": "Musik testen",
+      "description": "Die Musik jetzt mit den aktuellen Einstellungen und der gewählten Auswahl abspielen."
+    },
+    "test_standard_notification": {
+      "name": "Normale Benachrichtigung testen",
+      "description": "Die normale Wecker-Benachrichtigung jetzt senden. Nutzt unter iOS die Unterbrechungsstufe „active“ und unter Android den Kanal wake_alarm_standard."
+    },
+    "test_urgent_notification": {
+      "name": "Dringende Benachrichtigung testen",
+      "description": "Die dringende Ersatz-Benachrichtigung jetzt senden. Nutzt unter iOS den kritischen Ton und die Unterbrechungsstufe „critical“ und unter Android den Kanal wake_alarm_urgent."
+    }
+  }
+}
