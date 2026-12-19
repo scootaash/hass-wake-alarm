@@ -125,6 +125,9 @@ export function buildRelated(
   return {
     configEntryId,
     enabled: need("enabled"),
+    // Optional, so a card build served from a stale browser cache still
+    // works against an integration that predates skip-next.
+    skipNext: byKey["skip_next"],
     active: need("active"),
     alarmTime: need("alarm_time"),
     days,

@@ -2,6 +2,7 @@ import { LitElement, css, html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { sharedStyles } from "./styles";
 import { DAYS, type DayKey, type HomeAssistant, type RelatedEntities } from "./types";
+import { skipNextLabel } from "./view-logic";
 
 @customElement("wake-alarm-main-view")
 export class WakeAlarmMainView extends LitElement {
@@ -125,6 +126,8 @@ export class WakeAlarmMainView extends LitElement {
           ${DAYS.map((d) => this._renderDayChip(d))}
         </div>
 
+        ${isEnabled ? this._renderSkipNext() : null}
+
         ${isActive ? this._renderActiveActions(fsmState) : null}
       </ha-card>
     `;
@@ -144,6 +147,35 @@ export class WakeAlarmMainView extends LitElement {
       </div>
     `;
   }
+
+  private _renderSkipNext(): TemplateResult | null {
+    if (!this.hass || !this.related?.skipNext) return null;
+    const st = this.hass.states[this.related.skipNext];
+    if (!st) return null;
+    const on = st.state === "on";
+    return html`
+      <div
+        class="skip-next ${on ? "skip-on" : ""}"
+        role="switch"
+        aria-checked=${on ? "true" : "false"}
+        @click=${this._toggleSkipNext}
+      >
+        <ha-icon icon=${on ? "mdi:skip-next-circle" : "mdi:skip-next-circle-outline"}></ha-icon>
+        <span>${skipNextLabel(on, st.attributes?.skipped_date, this.hass.locale?.language)}</span>
+        <ha-icon
+          class="skip-toggle"
+          icon=${on ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline"}
+        ></ha-icon>
+      </div>
+    `;
+  }
+
+  private _toggleSkipNext = (): void => {
+    if (!this.hass || !this.related?.skipNext) return;
+    void this.hass.callService("switch", "toggle", {
+      entity_id: this.related.skipNext,
+    });
+  };
 
   private _renderActiveActions(fsmState: string): TemplateResult {
     return html`
@@ -331,6 +363,25 @@ export class WakeAlarmMainView extends LitElement {
       .chip-on ha-icon { color: rgb(76, 175, 80); }
       .chip-off ha-icon { color: var(--disabled-text-color); }
       .chip-on { border-color: rgba(76, 175, 80, 0.4); }
+
+      .skip-next {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: var(--wa-radius);
+        border: 1px solid var(--divider-color);
+        cursor: pointer;
+        user-select: none;
+        color: var(--secondary-text-color);
+      }
+      .skip-next span { flex: 1; }
+      .skip-next .skip-toggle { color: var(--disabled-text-color); }
+      .skip-on {
+        color: var(--primary-text-color);
+        border-color: rgba(255, 152, 0, 0.5);
+      }
+      .skip-on ha-icon { color: rgb(255, 152, 0); }
 
       /* Snooze + Dismiss share the mode-tile vibe: tall, prominent,
          half-width each so they line up under the mode tile. */

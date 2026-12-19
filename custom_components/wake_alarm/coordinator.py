@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from datetime import time as dt_time
 from typing import Callable
 
@@ -42,6 +42,7 @@ from homeassistant.helpers.event import (
     async_track_point_in_time,
     async_track_state_change_event,
 )
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ._pure import (
@@ -64,6 +65,7 @@ from .const import (
     DEFAULT_AUTO_DISMISS_MIN,
     DEFAULT_LENGTH_MIN,
     DEFAULT_SNOOZE_MIN,
+    DOMAIN,
     MUSIC_STOPPED_GRACE_SEC,
     STATE_IDLE,
     STATE_PLAYING,
@@ -85,6 +87,15 @@ _LOGGER = logging.getLogger(__name__)
 # turn-on and the first step are sent back to back), so a light that was
 # already on and is still fading down to 1% isn't mistaken for a manual change.
 _RAMP_SETTLE_COMMANDS = 2
+
+# Per-entry store holding the date of a skipped alarm (#67). Loaded before the
+# first schedule is computed, so a restart just after the skipped alarm time
+# can't catch it up.
+_SKIP_STORE_VERSION = 1
+
+
+def skip_store(hass: HomeAssistant, entry_id: str) -> Store:
+    return Store(hass, _SKIP_STORE_VERSION, f"{DOMAIN}.{entry_id}.skip_next")
 
 
 class WakeAlarmCoordinator:
@@ -171,6 +182,13 @@ class WakeAlarmCoordinator:
         # during the ramp has no group yet and needs a full music start.
         self._snooze_from_playing: bool = False
 
+        # Skip next (#67): the date of the occurrence to leave out, persisted so
+        # it survives a restart, and the timer that clears it once that
+        # occurrence's alarm time has passed.
+        self._skip_store = skip_store(hass, entry.entry_id)
+        self._skipped_date: date | None = None
+        self._cancel_skip_expiry: CALLBACK_TYPE | None = None
+
     # -------------------- public state --------------------
 
     @property
@@ -189,6 +207,11 @@ class WakeAlarmCoordinator:
     @property
     def is_active(self) -> bool:
         return self._state != STATE_IDLE
+
+    @property
+    def skipped_date(self) -> date | None:
+        """Date of the occurrence being skipped (None unless skip-next is on)."""
+        return self._skipped_date
 
     @property
     def snooze_finishes_at(self) -> datetime | None:
@@ -217,12 +240,16 @@ class WakeAlarmCoordinator:
             "next_fire": _iso(self._next_fire),
             "next_ramp_start": _iso(self._next_ramp_start),
             "snooze_finishes_at": _iso(self._snooze_finishes_at),
+            "skipped_date": (
+                self._skipped_date.isoformat() if self._skipped_date else None
+            ),
             "auto_dismiss_deadline": _iso(self._auto_dismiss_deadline),
             "timers_armed": {
                 "ramp": self._cancel_ramp_schedule is not None,
                 "alarm": self._cancel_alarm_schedule is not None,
                 "snooze": self._snooze_cancel is not None,
                 "auto_dismiss": self._auto_dismiss_cancel is not None,
+                "skip_expiry": self._cancel_skip_expiry is not None,
             },
             "tasks": {
                 "ramp_running": (
@@ -296,6 +323,13 @@ class WakeAlarmCoordinator:
                 )
             )
 
+        stored = await self._skip_store.async_load()
+        if stored and stored.get("date"):
+            try:
+                self._skipped_date = date.fromisoformat(stored["date"])
+            except ValueError:
+                self._skipped_date = None
+
         # catch_up=True: if HA was down past today's alarm but is back within
         # the grace window, fire it now rather than waiting for tomorrow.
         self.async_recompute_schedule(catch_up=True)
@@ -309,6 +343,7 @@ class WakeAlarmCoordinator:
             cancel()
         self._cancel_listeners.clear()
         self._cancel_scheduled_timers()
+        self._cancel_skip_expiry_timer()
         # Cancel any in-flight ramp / music / snooze / auto-dismiss
         if self._ramp_cancel_event is not None:
             self._ramp_cancel_event.set()
@@ -384,6 +419,9 @@ class WakeAlarmCoordinator:
         decision = self._compute_schedule(
             catch_up=catch_up, skip_today=skip_today
         )
+        # After the decision, which has to see a just-passed skip so a restart
+        # catch-up leaves the skipped alarm alone; only then drop the skip.
+        self._refresh_skip()
         if decision is None:
             # No schedule (disabled / no enabled days / no alarm time) cancels
             # the armed alarm timer above, so _async_on_alarm — which would
@@ -449,10 +487,19 @@ class WakeAlarmCoordinator:
         length_min = int(self.read_number("length_min", DEFAULT_LENGTH_MIN))
         now = dt_util.now()
 
+        skip_at = self._skipped_occurrence(alarm_time)
+
         if catch_up and not skip_today:
-            return plan_schedule(
+            decision = plan_schedule(
                 now, alarm_time, enabled_days, length_min, CATCHUP_GRACE_MIN
             )
+            # Catch up today's missed alarm, unless today is the skipped one.
+            # Otherwise fall through: the next future occurrence is the same
+            # as plan_schedule's, but must also pass the skip below.
+            if decision.fire_now and (
+                skip_at is None or decision.next_fire.date() != skip_at.date()
+            ):
+                return decision
 
         # Normal arm / post-fire roll-forward / dismiss: the next strictly
         # future occurrence, never catching up a missed alarm (catch-up only
@@ -468,6 +515,9 @@ class WakeAlarmCoordinator:
                 microsecond=0,
             )
             anchor = max(now, today_at)
+        if skip_at is not None:
+            # Roll past the skipped occurrence the same way.
+            anchor = max(anchor, skip_at)
         future = compute_next_fire(anchor, alarm_time, enabled_days)
         if future is None:
             return None
@@ -478,6 +528,105 @@ class WakeAlarmCoordinator:
             fire_now=False,
             inside_ramp_window=ramp_start <= now < future,
         )
+
+    # -------------------- skip next (#67) --------------------
+
+    async def async_set_skip_next(self, skip: bool) -> None:
+        """Skip the next alarm, or take a skip back.
+
+        Turning it on remembers the date of the upcoming occurrence (the one
+        next_fire points at), not a flag, so changing the alarm time on that
+        day still skips it. Nothing happens for that occurrence: no ramp, no
+        music, no notifications, no scripts. The skip clears itself once that
+        occurrence's alarm time has passed. With no upcoming alarm there is
+        nothing to skip and it stays off.
+        """
+        if skip:
+            if self._skipped_date is not None:
+                return
+            target = self._next_fire
+            if target is None:
+                _LOGGER.info("skip next for %s: no upcoming alarm", self.slug)
+                self._notify_listeners()
+                return
+            self._skipped_date = target.date()
+            _LOGGER.info("%s: skipping the alarm on %s", self.slug, target)
+            await self._save_skip()
+            if self._state == STATE_RAMPING and self._cycle_active:
+                # The skipped occurrence is already ramping: end it the way
+                # Dismiss does, which also rolls the schedule forward.
+                await self.async_dismiss()
+                return
+        else:
+            if self._skipped_date is None:
+                return
+            self._skipped_date = None
+            await self._save_skip()
+        self._recompute_after_skip_change()
+
+    @callback
+    def _recompute_after_skip_change(self) -> None:
+        # While today's alarm is playing or snoozing it has already fired, so
+        # leave today out, as the deferred recompute after #44 does. A skip
+        # change doesn't move the alarm time, so it needn't wait for IDLE.
+        self.async_recompute_schedule(
+            skip_today=self._cycle_active
+            and self._state in (STATE_PLAYING, STATE_SNOOZING)
+        )
+
+    async def _save_skip(self) -> None:
+        await self._skip_store.async_save(
+            {"date": self._skipped_date.isoformat() if self._skipped_date else None}
+        )
+
+    def _skipped_occurrence(self, alarm_time: dt_time) -> datetime | None:
+        """The skipped occurrence as a local datetime at today's alarm time."""
+        if self._skipped_date is None:
+            return None
+        return datetime.combine(
+            self._skipped_date, alarm_time, tzinfo=dt_util.now().tzinfo
+        )
+
+    @callback
+    def _refresh_skip(self) -> None:
+        """Clear a skip whose occurrence has passed, else arm the clearing timer.
+
+        The occurrence counts as passed at its alarm time. Without an alarm
+        time the whole day has to pass.
+        """
+        self._cancel_skip_expiry_timer()
+        if self._skipped_date is None:
+            return
+        alarm_time = self._read_alarm_time()
+        if alarm_time is not None:
+            expires = self._skipped_occurrence(alarm_time)
+        else:
+            expires = datetime.combine(
+                self._skipped_date + timedelta(days=1),
+                dt_time(0),
+                tzinfo=dt_util.now().tzinfo,
+            )
+        if dt_util.now() >= expires:
+            _LOGGER.debug(
+                "%s: skipped alarm on %s has passed", self.slug, self._skipped_date
+            )
+            self._skipped_date = None
+            self.hass.async_create_task(self._save_skip())
+            return
+        self._cancel_skip_expiry = async_track_point_in_time(
+            self.hass, self._async_on_skip_expired, expires
+        )
+
+    @callback
+    def _cancel_skip_expiry_timer(self) -> None:
+        if self._cancel_skip_expiry is not None:
+            self._cancel_skip_expiry()
+            self._cancel_skip_expiry = None
+
+    @callback
+    def _async_on_skip_expired(self, _now: datetime) -> None:
+        self._cancel_skip_expiry = None
+        self._recompute_after_skip_change()
 
     def _presence_ok(self) -> bool:
         """True when no person is configured, or the configured person is home."""

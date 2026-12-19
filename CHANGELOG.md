@@ -4,6 +4,16 @@ All notable changes to this project will be documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **Skip next alarm (#67).** A new switch, also in the card, leaves out the
+  next alarm once: no ramp, no music, no notifications, no scripts. It
+  remembers the skipped date, shows the alarm after it as the next alarm,
+  survives a restart and turns itself off once the skipped alarm time has
+  passed.
+
 ## 0.6.0 — 2026-12-11
 
 ### Added

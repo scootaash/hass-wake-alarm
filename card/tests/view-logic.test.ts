@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterMediaItems, showsMediaControls } from "../src/view-logic";
+import { filterMediaItems, showsMediaControls, skipNextLabel } from "../src/view-logic";
 
 describe("showsMediaControls", () => {
   it("is true when at least one media player is configured", () => {
@@ -50,5 +50,20 @@ describe("filterMediaItems (#29)", () => {
   it("tolerates an item without a title", () => {
     const odd = [{ title: undefined as unknown as string }, { title: "Jazz" }];
     expect(filterMediaItems(odd, "jazz")).toEqual([{ title: "Jazz" }]);
+  });
+});
+
+describe("skipNextLabel", () => {
+  it("says what the toggle does while off", () => {
+    expect(skipNextLabel(false, null)).toBe("Skip next alarm");
+  });
+
+  it("names the skipped day while on", () => {
+    expect(skipNextLabel(true, "2026-05-09", "en-GB")).toBe("Skipping Sat 9 May");
+  });
+
+  it("falls back when the date is missing or malformed", () => {
+    expect(skipNextLabel(true, undefined)).toBe("Skipping next alarm");
+    expect(skipNextLabel(true, "soon")).toBe("Skipping next alarm");
   });
 });

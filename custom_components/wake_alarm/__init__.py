@@ -18,7 +18,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
 )
-from .coordinator import WakeAlarmCoordinator
+from .coordinator import WakeAlarmCoordinator, skip_store
 from .services import async_setup_services, async_unload_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +84,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     Otherwise an uninstalled integration leaves a resource that 404s on every
     dashboard load. The removed entry is still listed while this runs.
     """
+    # The skip-next date lives in its own store file; drop it with the entry.
+    await skip_store(hass, entry.entry_id).async_remove()
     if any(
         other.entry_id != entry.entry_id
         for other in hass.config_entries.async_entries(DOMAIN)
