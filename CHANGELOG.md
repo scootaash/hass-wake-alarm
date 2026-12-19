@@ -4,6 +4,15 @@ All notable changes to this project will be documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **German translation (#67).** Setup, settings, entity and service names
+  are now in German too. A test keeps every translation file in step with
+  `strings.json`, so further languages are one file each. The card is not
+  translated yet.
+
 ## 0.6.0 — 2026-12-11
 
 ### Added

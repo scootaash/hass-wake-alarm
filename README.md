@@ -274,6 +274,16 @@ notification, Test urgent notification) fire each path on demand so
 you can verify the sound and interruption-level on your actual device
 before relying on it for a real alarm.
 
+## Languages
+
+Setup, settings and entity names come in English and German; Home Assistant
+picks the one matching your language. The card itself is English only for now.
+
+To add a language, copy `custom_components/wake_alarm/translations/en.json` to
+`<language code>.json` (e.g. `fr.json`) and translate the texts, keeping the
+keys and any `{placeholders}` as they are. `tests/test_translations.py` checks
+every translation file against `strings.json`.
+
 ## Building your own dashboard
 
 Every example below assumes you named your alarm **My Alarm** at setup,
