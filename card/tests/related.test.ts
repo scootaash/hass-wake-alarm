@@ -75,6 +75,17 @@ describe("buildRelated", () => {
     expect(r.sensors.media_selection).toBe("sensor.bedroom_media_selection");
   });
 
+  it("resolves the optional skip-next switch when present", () => {
+    expect(buildRelated("switch.bedroom_enabled", FULL_REGISTRY).skipNext).toBeUndefined();
+    const withSkip = [
+      ...FULL_REGISTRY,
+      makeEntry("switch.bedroom_skip_next", `${ENTRY}_skip_next`),
+    ];
+    expect(buildRelated("switch.bedroom_enabled", withSkip).skipNext).toBe(
+      "switch.bedroom_skip_next",
+    );
+  });
+
   it("ignores entries from other config entries", () => {
     const otherEntry = "99zzzz";
     const noisy: EntityRegistryEntry[] = [

@@ -205,6 +205,22 @@ All three fire non-blocking, so a slow or failing script can never delay the
 wake-up, and each receives the instance `slug` and `name` as script
 variables for context.
 
+### Skip next alarm
+
+Need a lie-in tomorrow but want the alarm back the day after? Turn on
+**Skip next alarm** (in the card, or `switch.my_alarm_skip_next`). It
+remembers the date of the next alarm and leaves that one out completely: no
+light ramp, no music, no notifications, no scripts. `sensor.my_alarm_next_alarm`
+shows the alarm after it right away. Once the skipped alarm time has passed,
+the switch turns itself off again. It survives a restart, and a restart just
+after the skipped alarm time won't catch it up.
+
+The skip is tied to the date, not the time: moving the alarm time on that day
+still skips it. Turn the switch off to bring the alarm back. If the skipped
+alarm's light ramp is already running, turning it on ends the ramp like
+Dismiss does. With no upcoming alarm (alarm off, no days enabled) there is
+nothing to skip and the switch stays off.
+
 ### Snooze and Dismiss
 
 Both actions are available on the card's main view, in the mobile
@@ -287,6 +303,9 @@ cards, automations…).
 ### Switches
 
 - `switch.my_alarm_enabled` — master enable; toggle to arm/disarm
+- `switch.my_alarm_skip_next` — skip the next alarm once (see
+  [Skip next alarm](#skip-next-alarm)). Attribute `skipped_date` is the
+  date being skipped.
 - `switch.my_alarm_d1_mon` … `switch.my_alarm_d7_sun` — day-of-week toggles
   (the `dN_` prefix gives calendar order in HA's device card)
 

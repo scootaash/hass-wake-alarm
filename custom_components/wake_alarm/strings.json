@@ -86,6 +86,7 @@
   "entity": {
     "switch": {
       "enabled": { "name": "Enabled" },
+      "skip_next": { "name": "Skip next alarm" },
       "mon": { "name": "Enable Mon" },
       "tue": { "name": "Enable Tue" },
       "wed": { "name": "Enable Wed" },

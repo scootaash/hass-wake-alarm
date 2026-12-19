@@ -64,6 +64,7 @@ export interface RelatedEntities {
   configEntryId: string;
   // Top-level
   enabled: string; // switch.<slug>_enabled
+  skipNext?: string; // switch.<slug>_skip_next (0.7.0+)
   active: string; // binary_sensor.<slug>_active
   alarmTime: string; // time.<slug>_alarm_time
   // Day toggles

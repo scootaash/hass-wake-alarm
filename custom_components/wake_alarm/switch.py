@@ -1,4 +1,4 @@
-"""Wake Alarm switch entities (master enable + 7 day-of-week toggles)."""
+"""Wake Alarm switch entities (master enable, skip next, day-of-week toggles)."""
 from __future__ import annotations
 
 from typing import Any
@@ -6,11 +6,12 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DAY_DEFS, DEFAULT_DAYS_ON
+from .const import DAY_DEFS, DEFAULT_DAYS_ON, DOMAIN
+from .coordinator import WakeAlarmCoordinator
 from .entity import WakeAlarmEntity
 
 
@@ -19,7 +20,13 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    entities: list[SwitchEntity] = [WakeAlarmEnabledSwitch(entry)]
+    coordinator: WakeAlarmCoordinator = hass.data[DOMAIN][entry.entry_id][
+        "coordinator"
+    ]
+    entities: list[SwitchEntity] = [
+        WakeAlarmEnabledSwitch(entry),
+        WakeAlarmSkipNextSwitch(entry, coordinator),
+    ]
     for entity_key, translation_key in DAY_DEFS:
         entities.append(
             WakeAlarmDaySwitch(
@@ -64,6 +71,50 @@ class WakeAlarmEnabledSwitch(_RestorableSwitch):
 
     def __init__(self, entry: ConfigEntry) -> None:
         super().__init__(entry, key="enabled", default_on=False)
+
+
+class WakeAlarmSkipNextSwitch(WakeAlarmEntity, SwitchEntity):
+    """Skip the next alarm once (#67).
+
+    On while an occurrence is being skipped; the coordinator owns and persists
+    the skipped date and turns this off once that alarm time has passed. The
+    skipped date is exposed as an attribute so a dashboard can show it.
+    """
+
+    _attr_translation_key = "skip_next"
+
+    def __init__(
+        self, entry: ConfigEntry, coordinator: WakeAlarmCoordinator
+    ) -> None:
+        super().__init__(entry, key="skip_next", platform="switch")
+        self._coordinator = coordinator
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self._coordinator.async_add_listener(self._handle_update)
+        )
+
+    @callback
+    def _handle_update(self) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def is_on(self) -> bool:
+        return self._coordinator.skipped_date is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        skipped = self._coordinator.skipped_date
+        return {"skipped_date": skipped.isoformat() if skipped else None}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._coordinator.async_set_skip_next(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._coordinator.async_set_skip_next(False)
+        self.async_write_ha_state()
 
 
 class WakeAlarmDaySwitch(_RestorableSwitch):
