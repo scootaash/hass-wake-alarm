@@ -92,7 +92,8 @@
       "thu": { "name": "Enable Thu" },
       "fri": { "name": "Enable Fri" },
       "sat": { "name": "Enable Sat" },
-      "sun": { "name": "Enable Sun" }
+      "sun": { "name": "Enable Sun" },
+      "separate_light_commands": { "name": "Separate brightness and colour" }
     },
     "time": {
       "alarm_time": { "name": "Alarm Time" }
@@ -105,6 +106,7 @@
       "volume": { "name": "Volume" },
       "snooze_min": { "name": "Snooze" },
       "steps_per_min": { "name": "Steps per minute" },
+      "light_command_delay_ms": { "name": "Brightness to colour delay" },
       "music_fade_sec": { "name": "Music fade" },
       "auto_dismiss_min": { "name": "Auto dismiss" }
     },

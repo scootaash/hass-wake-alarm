@@ -1,4 +1,4 @@
-"""Wake Alarm switch entities (master enable + 7 day-of-week toggles)."""
+"""Wake Alarm switch entities (master enable, day-of-week toggles, light options)."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DAY_DEFS, DEFAULT_DAYS_ON
+from .const import DAY_DEFS, DEFAULT_DAYS_ON, DEFAULT_SEPARATE_LIGHT_COMMANDS
 from .entity import WakeAlarmEntity
 
 
@@ -29,6 +29,7 @@ async def async_setup_entry(
                 default_on=entity_key in DEFAULT_DAYS_ON,
             )
         )
+    entities.append(WakeAlarmSeparateLightCommandsSwitch(entry))
     async_add_entities(entities)
 
 
@@ -90,3 +91,21 @@ class WakeAlarmDaySwitch(_RestorableSwitch):
     ) -> None:
         super().__init__(entry, key=entity_key, default_on=default_on)
         self._attr_translation_key = translation_key
+
+
+class WakeAlarmSeparateLightCommandsSwitch(_RestorableSwitch):
+    """Send the ramp's brightness and colour temperature as two commands.
+
+    For bulbs that drop one of the two when they arrive together (some IKEA
+    models). Default off: other lights are smoother with one command.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_translation_key = "separate_light_commands"
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        super().__init__(
+            entry,
+            key="separate_light_commands",
+            default_on=DEFAULT_SEPARATE_LIGHT_COMMANDS,
+        )

@@ -4,6 +4,23 @@ All notable changes to this project will be documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **Separate brightness and colour commands, for bulbs that drop one of the
+  two.** Some bulbs, IKEA's among them, don't reliably apply brightness and
+  colour temperature sent in one command. The new **Separate brightness and
+  colour** switch on the alarm's device page (off by default) sends
+  brightness first and colour temperature after a delay you can adjust.
+
+### Fixed
+
+- **A light left on stopped the ramp for every light.** If one of the alarm's
+  lights was already at the maximum brightness, all of them went to 1% and
+  stayed there. A light left on is now left as it is until the ramp reaches
+  its brightness, and the others ramp as normal.
+
 ## 0.6.0 — 2026-12-11
 
 ### Added

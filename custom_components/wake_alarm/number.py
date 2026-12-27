@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import (
     DEFAULT_AUTO_DISMISS_MIN,
     DEFAULT_LENGTH_MIN,
+    DEFAULT_LIGHT_COMMAND_DELAY_MS,
     DEFAULT_MAX_BRIGHTNESS_PCT,
     DEFAULT_MUSIC_FADE_SEC,
     DEFAULT_SNOOZE_MIN,
@@ -50,6 +51,15 @@ _SPECS: tuple[_Spec, ...] = (
     _Spec("volume", 0.0, 1.0, 0.01, DEFAULT_VOLUME, mode=NumberMode.SLIDER),
     _Spec("snooze_min", 1, 30, 1, DEFAULT_SNOOZE_MIN, UnitOfTime.MINUTES),
     _Spec("steps_per_min", 5, 60, 1, DEFAULT_STEPS_PER_MIN),
+    # Only used while the separate_light_commands switch is on.
+    _Spec(
+        "light_command_delay_ms",
+        100,
+        5000,
+        100,
+        DEFAULT_LIGHT_COMMAND_DELAY_MS,
+        UnitOfTime.MILLISECONDS,
+    ),
     _Spec(
         "music_fade_sec", 0, 300, 5, DEFAULT_MUSIC_FADE_SEC, UnitOfTime.SECONDS
     ),
