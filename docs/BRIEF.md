@@ -133,6 +133,7 @@ All entity IDs follow the pattern `<platform>.<slug>_<purpose>`. Entity friendly
 |---|---|---|---|
 | `switch.<slug>_enabled` | bool | off at create | Master enable for this alarm |
 | `switch.<slug>_d1_mon` to `_d7_sun` | bool | weekdays on | Day-of-week toggles (the `dN_` prefix keeps the alphabetical entity-id sort in calendar order; v1→v2 migration handled in `async_migrate_entry`) |
+| `switch.<slug>_separate_light_commands` | bool | off | Send each ramp step as brightness, then colour temperature |
 | `time.<slug>_alarm_time` | time-of-day | 07:00 | HA `time` platform |
 | `number.<slug>_length_min` | 1 to 120, step 1 | 15 | Ramp length in minutes |
 | `number.<slug>_start_kelvin` | 1500 to 6500, step 50 | 1500 | Ramp start colour temperature |
@@ -141,6 +142,7 @@ All entity IDs follow the pattern `<platform>.<slug>_<purpose>`. Entity friendly
 | `number.<slug>_volume` | 0.0 to 1.0, step 0.01 | 0.08 | Target audio volume (default cap 0.2 to prevent accidents) |
 | `number.<slug>_snooze_min` | 1 to 30, step 1 | 4 | Snooze duration |
 | `number.<slug>_steps_per_min` | 5 to 60, step 1 | 20 | Light ramp granularity |
+| `number.<slug>_light_command_delay_ms` | 100 to 5000, step 100 | 1000 | Gap between the two commands, capped at half a step |
 | `number.<slug>_music_fade_sec` | 0 to 300, step 5 | 60 | Volume fade duration after play starts |
 | `number.<slug>_auto_dismiss_min` | 0 to 120, step 1 | 0 | Auto-dismiss timeout (0 disables) |
 
@@ -203,9 +205,9 @@ Stepped, default 20 steps per minute. Total steps = `length_min × steps_per_min
 1. Compute target brightness percent linearly from 1% to `max_brightness_pct`
 2. Compute target Kelvin linearly from `start_kelvin` to `target_kelvin`
 3. Read each light's current brightness; clamp the next-step brightness to never dim below current (preserves user override behaviour from the YAML)
-4. Issue `light.turn_on` with `brightness_pct` and `color_temp_kelvin` for all configured lights in a single call
+4. Issue `light.turn_on` with `brightness_pct` and `color_temp_kelvin` for all ramping lights in a single call. With `switch.<slug>_separate_light_commands` on, send brightness, wait `light_command_delay_ms`, then send colour temperature, unless the ramp ended in between
 
-Initial state: lights set to 1% brightness at `start_kelvin` at ramp start. Lights that are off at ramp start are turned on.
+Initial state: lights set to 1% brightness at `start_kelvin` at ramp start. Lights that are off at ramp start are turned on. Lights already on are left as they are until the ramp reaches their brightness; those at or above `max_brightness_pct` are left alone throughout.
 
 **User override detection (#68):** the coordinator records what each ramp `light.turn_on` asked for and subscribes to `state_changed` events for the configured lights. While the ramp task runs (whatever the state reads, since the last steps can land after alarm time), a change counts as a user override if the light turns off, the event's context carries a `user_id` (a change made in HA), or the reported brightness or colour temperature falls outside the ramp's last two commands give or take a tolerance (5 percentage points; 50 mireds, after clamping to the light's own colour-temperature range). Context ids alone can't tell the ramp's changes from a user's: HA stamps a light's state with its last service call's context for 5 seconds, and the ramp steps every 3 seconds by default. End the ramp immediately and transition through to either `playing` (if alarm time passed) or `idle`. Music is unaffected.
 

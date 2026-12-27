@@ -81,7 +81,7 @@ from .notifications import (
 _LOGGER = logging.getLogger(__name__)
 
 # Override detection compares a light against the light's own state from
-# before the ramp until this many ramp commands have gone out (the initial
+# before the ramp until it has been sent this many ramp commands (the initial
 # turn-on and the first step are sent back to back), so a light that was
 # already on and is still fading down to 1% isn't mistaken for a manual change.
 _RAMP_SETTLE_COMMANDS = 2
@@ -108,11 +108,13 @@ class WakeAlarmCoordinator:
         self._update_callbacks: list[Callable[[], None]] = []
 
         # User-override detection (#68): the ramp's last two light commands as
-        # (brightness_pct, kelvin), how many it has sent, and each light's
-        # (brightness_pct, kelvin) from just before the ramp started.
+        # (brightness_pct, kelvin), how many each light has been sent, and each
+        # light's (brightness_pct, kelvin) from just before the ramp started.
         self._ramp_commands: deque[tuple[int, int]] = deque(maxlen=2)
-        self._ramp_command_count = 0
+        self._ramp_command_counts: dict[str, int] = {}
         self._ramp_baseline: dict[str, tuple[float, float | None]] = {}
+        # True once this ramp has sent brightness and colour separately.
+        self._ramp_split = False
 
         # Ramp task and cancel signal
         self._ramp_task: asyncio.Task | None = None
@@ -668,7 +670,8 @@ class WakeAlarmCoordinator:
             return
         self._set_state(STATE_RAMPING)
         self._ramp_commands.clear()
-        self._ramp_command_count = 0
+        self._ramp_command_counts.clear()
+        self._ramp_split = False
         self._ramp_baseline = {
             ent: _light_levels(self.hass.states.get(ent))
             for ent in self.entry.data.get(CONF_LIGHT_ENTITIES) or []
@@ -1124,26 +1127,53 @@ class WakeAlarmCoordinator:
         *,
         brightness_pct: int,
         kelvin: int,
+        split_delay: float | None = None,
     ) -> None:
         """Send one ramp step, recording what was asked for.
+
+        With ``split_delay``, brightness goes first and colour temperature
+        follows that many seconds later, unless the ramp is ended in between:
+        a colour command would switch a light that was just turned off back on.
 
         The light state listener compares what the lights then report with
         these recorded commands to tell the ramp's own changes from anyone
         else's.
         """
         self._ramp_commands.append((brightness_pct, kelvin))
-        self._ramp_command_count += 1
+        for ent in entity_ids:
+            self._ramp_command_counts[ent] = self._ramp_command_counts.get(ent, 0) + 1
+
+        brightness = {"brightness_pct": brightness_pct}
+        colour = {"color_temp_kelvin": kelvin}
+        if split_delay is None:
+            await self._async_light_turn_on(entity_ids, {**brightness, **colour})
+            return
+
+        self._ramp_split = True
+        cancel = self._ramp_cancel_event
+        await self._async_light_turn_on(entity_ids, brightness)
+        if cancel is None:
+            await asyncio.sleep(split_delay)
+        else:
+            try:
+                await asyncio.wait_for(cancel.wait(), timeout=split_delay)
+                return  # ended between the two commands
+            except asyncio.TimeoutError:
+                pass
+        await self._async_light_turn_on(entity_ids, colour)
+
+    async def _async_light_turn_on(self, entity_ids: list[str], data: dict) -> None:
         await self.hass.services.async_call(
             "light",
             "turn_on",
-            {
-                "entity_id": entity_ids,
-                "brightness_pct": brightness_pct,
-                "color_temp_kelvin": kelvin,
-            },
+            {"entity_id": entity_ids, **data},
             blocking=False,
             context=Context(),
         )
+
+    def ramp_baseline_pct(self, entity_id: str) -> int:
+        """Brightness a light had just before the ramp started; 0 when off."""
+        return round(self._ramp_baseline.get(entity_id, (0.0, None))[0])
 
     @callback
     def _async_on_light_state_change(self, event: Event) -> None:
@@ -1186,7 +1216,12 @@ class WakeAlarmCoordinator:
 
         allowed_pct = [float(pct) for pct, _ in self._ramp_commands]
         allowed_k = [float(k) for _, k in self._ramp_commands]
-        if self._ramp_command_count <= _RAMP_SETTLE_COMMANDS:
+        sent = self._ramp_command_counts.get(new.entity_id, 0)
+        if sent == 0:
+            # Already on and brighter than the ramp, so not part of it yet:
+            # only a move away from where it was is a change.
+            allowed_pct, allowed_k = [], []
+        if sent <= _RAMP_SETTLE_COMMANDS:
             base_pct, base_k = self._ramp_baseline.get(new.entity_id, (0.0, None))
             allowed_pct.append(base_pct)
             if base_k is not None:
@@ -1202,6 +1237,15 @@ class WakeAlarmCoordinator:
         pct, kelvin = _light_levels(new)
         if new.attributes.get("brightness") is None:
             pct = None  # on/off-only, or not reported yet: nothing to compare
+        if self._ramp_split and kelvin is not None:
+            # Between the two commands a light has the new brightness and
+            # whatever colour it had before, which for one that was off is the
+            # colour it was last used at. Only a colour that moved can be
+            # somebody's change.
+            old = event.data.get("old_state")
+            old_k = _light_levels(old)[1] if old is not None else None
+            if old_k is None or old_k == kelvin:
+                kelvin = None
         if departs_from_ramp(
             brightness_pct=pct,
             kelvin=kelvin,
@@ -1356,6 +1400,13 @@ class WakeAlarmCoordinator:
             if st is not None and st.state == "on":
                 result.add(idx)
         return result
+
+    def read_switch(self, key: str, default: bool) -> bool:
+        """Public so light_ramp can pull config values."""
+        st = self.hass.states.get(f"switch.{self.slug}_{key}")
+        if st is None or st.state not in (STATE_ON, STATE_OFF):
+            return default
+        return st.state == STATE_ON
 
     def read_number(self, key: str, default: float) -> float:
         """Public so light_ramp / music_sequence can pull config values."""

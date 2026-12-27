@@ -123,6 +123,20 @@ steps (bulbs rounding brightness, or stopping at their warmest white)
 don't count. Only the ramp stops: the music still plays at the alarm time,
 and the next alarm ramps as normal.
 
+**Lights already on when the ramp starts.** They're never dimmed. A light
+left on low stays as it is until the ramp reaches its brightness, then ramps
+with the rest; one already at `max_brightness_pct` or above is left alone.
+The other lights ramp as normal either way.
+
+**Bulbs that skip brightness or colour changes.** Some bulbs (IKEA's are the
+best-known) can drop one of the two when brightness and colour temperature
+arrive in the same command. If yours fade unevenly or stay at one colour,
+turn on **Separate brightness and colour** on the alarm's device page. Each
+step then sends brightness first and colour temperature a second later.
+**Brightness to colour delay** changes that gap, up to half the time between
+steps. It doubles the number of commands, so on a busy Zigbee network lower
+**Steps per minute** too.
+
 ### Presence
 
 Set the optional **Presence** entity in the integration's setup wizard
@@ -289,6 +303,8 @@ cards, automations…).
 - `switch.my_alarm_enabled` — master enable; toggle to arm/disarm
 - `switch.my_alarm_d1_mon` … `switch.my_alarm_d7_sun` — day-of-week toggles
   (the `dN_` prefix gives calendar order in HA's device card)
+- `switch.my_alarm_separate_light_commands` — send brightness and colour
+  temperature separately during the ramp (default off)
 
 ### Time + numbers (all writable via UI)
 
@@ -300,6 +316,8 @@ cards, automations…).
 - `number.my_alarm_volume` (0.0–1.0)
 - `number.my_alarm_snooze_min` (1–30)
 - `number.my_alarm_steps_per_min` (5–60)
+- `number.my_alarm_light_command_delay_ms` (100–5000, used with separate
+  light commands)
 - `number.my_alarm_music_fade_sec` (0–300)
 - `number.my_alarm_auto_dismiss_min` (0–120, 0 disables)
 

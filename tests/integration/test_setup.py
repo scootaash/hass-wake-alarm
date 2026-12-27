@@ -63,6 +63,8 @@ async def test_full_entry_setup_and_unload(hass, card_frontend) -> None:
     assert coordinator is not None
     # The enable switch should have been created by the switch platform.
     assert hass.states.get("switch.smoke_enabled") is not None
+    assert hass.states.get("switch.smoke_separate_light_commands").state == "off"
+    assert hass.states.get("number.smoke_light_command_delay_ms").state == "1000"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
